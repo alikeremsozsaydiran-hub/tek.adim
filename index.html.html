@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TekAdım — Odak ve Mikro-Adım Asistanı</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top right, #eef2ff, #f8fafc 45%, #ecfdf5 100%);
+        }
+        /* SVG ikonların tablet/dosya önizleyicilerinde devleşmesini önleyen sabit boyut kuralları */
+        svg {
+            max-width: 100%;
+            height: auto;
+        }
+        .icon-brand {
+            width: 24px;
+            height: 24px;
+            min-width: 24px;
+            min-height: 24px;
+            max-width: 24px;
+            max-height: 24px;
+            display: block;
+            flex-shrink: 0;
+        }
+        .icon-lightning-20 {
+            width: 20px;
+            height: 20px;
+            min-width: 20px;
+            min-height: 20px;
+            max-width: 20px;
+            max-height: 20px;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        .icon-control-20 {
+            width: 20px;
+            height: 20px;
+            min-width: 20px;
+            min-height: 20px;
+            max-width: 20px;
+            max-height: 20px;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        .timer-ring-svg {
+            width: 168px;
+            height: 168px;
+            min-width: 168px;
+            min-height: 168px;
+            max-width: 168px;
+            max-height: 168px;
+            display: block;
+        }
+        /* Dairesel ilerleme animasyonu */
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.35s linear;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+        /* Konfeti animasyonu */
+        @keyframes fall {
+            0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+        .confetti-piece {
+            position: fixed;
+            top: -10px;
+            width: 10px;
+            height: 10px;
+            border-radius: 3px;
+            pointer-events: none;
+            z-index: 9999;
+            animation: fall 2.4s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800 antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- Bildirim Kutusu (Toast / Message Box) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Konfeti Katmanı -->
+    <div id="confetti-layer"></div>
+
+    <!-- Ana Konteyner -->
+    <div class="max-w-3xl mx-auto px-4 py-6 sm:py-10">
+        
+        <!-- Üst Başlık (Header) -->
+        <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8 bg-white/80 backdrop-blur-md border border-slate-200/80 rounded-3xl p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center gap-3.5">
+                <!-- Uygulama İkonu (Sabit 24x24px) -->
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-slate-900 flex items-center justify-center text-white shadow-md shadow-indigo-200 shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="icon-brand">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900">TekAdım</h1>
+                        <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Prototip v1.0</span>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-0.5">Büyük işleri erteleme, sadece ilk 15 dakikalık adımı başlat.</p>
+                </div>
+            </div>
+
+            <!-- İlerleme Özeti Rozeti -->
+            <div class="flex items-center justify-between sm:justify-end gap-3 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-sm">
+                <div class="text-left sm:text-right">
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Bugünkü İlerleme</div>
+                    <div class="text-base font-bold text-emerald-400">
+                        <span id="completed-count">2</span> Mikro Adım Tamamlandı
+                    </div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300 font-bold text-sm" id="streak-badge">
+                    +30 dk
+                </div>
+            </div>
+        </header>
+
+        <!-- Ana Grid Yapısı -->
+        <main class="grid grid-cols-1 gap-6">
+
+            <!-- 1. Kart: Bugünün Önceliği ve Mikro Adım Belirleme -->
+            <section class="bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-7 shadow-sm transition-all">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+                        <h2 class="text-lg font-bold text-slate-900">Bugünün Önceliği</h2>
+                    </div>
+                    <!-- Hazır Örnek Görev Seçici -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-xs text-slate-400 hidden sm:inline">Hızlı Örnek:</span>
+                        <button type="button" onclick="loadSample(0)" class="text-xs font-medium px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 transition cursor-pointer">
+                            Sunum Hazırlığı
+                        </button>
+                        <button type="button" onclick="loadSample(1)" class="text-xs font-medium px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-600 transition cursor-pointer">
+                            Sınav Tekrarı
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <!-- Ana Görev Girişi -->
+                    <div>
+                        <label for="main-task-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                            Ana Hedef / Görev
+                        </label>
+                        <input 
+                            type="text" 
+                            id="main-task-input" 
+                            value="Proje sunum dosyasını tamamlamak"
+                            placeholder="Örn: Dönem ödevi taslağını hazırlamak..."
+                            class="w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-slate-900 font-medium placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 outline-none transition"
+                        />
+                    </div>
+
+                    <!-- İlk 15 Dakikalık Mikro Adım Girişi -->
+                    <div>
+                        <label for="micro-step-input" class="block text-xs font-semibold uppercase tracking-wider text-emerald-700 mb-1.5">
+                            İlk 15 Dakikalık Mikro Adım (Şimdi Yapılacak Tek İş)
+                        </label>
+                        <div class="flex flex-col sm:flex-row gap-2.5">
+                            <input 
+                                type="text" 
+                                id="micro-step-input" 
+                                value="Sadece kapak ve problem tanımı slaytlarının başlıklarını yaz"
+                                placeholder="Gözünde büyümeyen en küçük ilk adımı yaz..."
+                                class="flex-1 rounded-2xl border border-emerald-200 bg-emerald-50/40 px-4 py-3 text-slate-900 font-medium placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 outline-none transition"
+                            />
+                            <button 
+                                type="button" 
+                                onclick="applyStep()" 
+                                class="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-sm shadow-indigo-200 transition cursor-pointer shrink-0">
+                                Adımı Güncelle
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. Kart: Aktif 15 Dakikalık Odak Zamanlayıcısı -->
+            <section class="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-lg shadow-slate-300/60 relative overflow-hidden">
+                <!-- Dekoratif arka plan parlaması -->
+                <div class="absolute -top-24 -right-24 w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
+                <div class="absolute -bottom-24 -left-24 w-64 h-64 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div class="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
+                    
+                    <!-- Sol Taraf: Aktif Görev Bilgisi ve Kontroller -->
+                    <div class="flex-1 text-center md:text-left w-full">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/10 text-xs font-medium text-emerald-300 mb-3">
+                            <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <span id="timer-status-text">Odak Oturumuna Hazır</span>
+                        </div>
+
+                        <p class="text-xs text-slate-400 font-medium mb-1">
+                            Ana Hedef: <span id="active-main-task" class="text-slate-200">Proje sunum dosyasını tamamlamak</span>
+                        </p>
+                        <h3 id="active-micro-step" class="text-xl sm:text-2xl font-bold text-white leading-snug mb-6">
+                            “Sadece kapak ve problem tanımı slaytlarının başlıklarını yaz”
+                        </h3>
+
+                        <!-- Zamanlayıcı Butonları -->
+                        <div class="flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+                            <button 
+                                id="start-btn"
+                                type="button" 
+                                onclick="startTimer()" 
+                                class="px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-bold text-sm flex items-center gap-2 shadow-md shadow-emerald-950/40 transition cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" class="icon-control-20"><path d="M8 5v14l11-7z"/></svg>
+                                Başlat
+                            </button>
+
+                            <button 
+                                id="pause-btn"
+                                type="button" 
+                                onclick="pauseTimer()" 
+                                class="px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-[0.98] text-white font-semibold text-sm flex items-center gap-2 border border-white/10 transition cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" class="icon-control-20"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                Duraklat
+                            </button>
+
+                            <button 
+                                type="button" 
+                                onclick="resetTimer(900)" 
+                                class="px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-[0.98] text-slate-200 font-semibold text-sm transition cursor-pointer">
+                                Sıfırla (15 dk)
+                            </button>
+
+                            <!-- Sunum / Video Kaydı İçin Hızlı Demo Butonu (Sabit 20x20px Şimşek Simgesi) -->
+                            <button 
+                                type="button" 
+                                onclick="setDemoTimer()" 
+                                title="Sunum videosu çekerken geri sayımı hızlıca göstermek için 15 saniyeye ayarlar"
+                                class="px-3.5 py-3 rounded-2xl bg-indigo-500/30 hover:bg-indigo-500/50 border border-indigo-400/40 text-indigo-200 font-semibold text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" class="icon-lightning-20 text-amber-300" aria-hidden="true">
+                                    <path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z" />
+                                </svg>
+                                <span>15 sn Demo</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sağ Taraf: Dairesel Sayaç (Sabit 168x168px) -->
+                    <div class="relative flex items-center justify-center shrink-0">
+                        <svg width="168" height="168" viewBox="0 0 168 168" class="timer-ring-svg">
+                            <!-- Arka halka -->
+                            <circle cx="84" cy="84" r="68" stroke="rgba(255,255,255,0.1)" stroke-width="10" fill="none" />
+                            <!-- İlerleme halkası -->
+                            <circle 
+                                id="progress-ring"
+                                class="progress-ring-circle"
+                                cx="84" 
+                                cy="84" 
+                                r="68" 
+                                stroke="#34d399" 
+                                stroke-width="10" 
+                                stroke-linecap="round"
+                                fill="none" 
+                                stroke-dasharray="427.25" 
+                                stroke-dashoffset="0" 
+                            />
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center">
+                            <span id="timer-display" class="text-4xl font-extrabold tracking-tight tabular-nums">15:00</span>
+                            <span id="timer-sublabel" class="text-xs text-slate-400 mt-1">kalan süre</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Alt Aksiyon Çubuğu: Adımı Tamamla -->
+                <div class="relative z-10 mt-6 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <p class="text-xs text-slate-300 text-center sm:text-left">
+                        Süre bitmeden bile bitirirsen hemen işaretleyip bir sonraki mikro adıma geçebilirsin.
+                    </p>
+                    <button 
+                        type="button" 
+                        onclick="completeCurrentStep()" 
+                        class="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 active:scale-[0.98] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/30 transition cursor-pointer shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="icon-control-20">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                        Adımı Tamamla
+                    </button>
+                </div>
+            </section>
+
+            <!-- 3. Kart: Tamamlanan Mikro Adımlar Listesi -->
+            <section class="bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-7 shadow-sm">
+                <div class="flex items-center justify-between gap-2 mb-4">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                        <h2 class="text-lg font-bold text-slate-900">Tamamlanan Adımlar</h2>
+                    </div>
+                    <button 
+                        type="button" 
+                        onclick="clearCompleted()" 
+                        class="text-xs font-medium text-slate-400 hover:text-rose-600 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition cursor-pointer">
+                        Listeyi Temizle
+                    </button>
+                </div>
+
+                <ul id="completed-list" class="space-y-2.5">
+                    <!-- JavaScript ile dinamik doldurulacak -->
+                </ul>
+            </section>
+
+        </main>
+
+        <!-- Alt Bilgi -->
+        <footer class="mt-8 text-center text-xs text-slate-400">
+            TekAdım Prototipi • Ertelemeyi azaltan mikro-odak yaklaşımı
+        </footer>
+    </div>
+
+    <!-- Uygulama Mantığı (JavaScript) -->
+    <script>
+        // --- Uygulama Durumu (State) ---
+        let totalSeconds = 900; // Varsayılan 15 dakika (900 sn)
+        let remainingSeconds = 900;
+        let timerInterval = null;
+        let isRunning = false;
+
+        // Örnek hazır görevler
+        const sampleTasks = [
+            {
+                main: "Proje sunum dosyasını tamamlamak",
+                micro: "Sadece kapak ve problem tanımı slaytlarının başlıklarını yaz"
+            },
+            {
+                main: "Matematik sınavına hazırlanmak",
+                micro: "İlk konunun özet formüllerini çıkar ve 3 örnek soru çöz"
+            }
+        ];
+
+        // Başlangıçta örnek tamamlanmış adımlar (sunum görünümü için)
+        let completedSteps = [
+            {
+                id: 1,
+                micro: "Proje konusunu ve hedef kitlesini 2 cümleyle netleştir",
+                main: "Proje sunum dosyasını tamamlamak",
+                duration: "15 dk",
+                time: "14:20"
+            },
+            {
+                id: 2,
+                micro: "Canva tasarım şablonunu seç ve ana başlıkları yerleştir",
+                main: "Proje sunum dosyasını tamamlamak",
+                duration: "15 dk",
+                time: "14:45"
+            }
+        ];
+
+        // Dairesel ilerleme halkası sabitleri
+        const RING_CIRCUMFERENCE = 2 * Math.PI * 68; // r = 68 -> ~427.25
+
+        // --- Özel Bildirim Kutusu (Toast - alert() yerine) ---
+        function showToast(message, type = "info") {
+            try {
+                const container = document.getElementById("toast-container");
+                if (!container) return;
+
+                const toast = document.createElement("div");
+                const colors = {
+                    success: "bg-emerald-900 text-emerald-50 border-emerald-700",
+                    info: "bg-slate-900 text-white border-slate-700",
+                    warning: "bg-amber-900 text-amber-50 border-amber-700"
+                };
+
+                toast.className = `pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-lg text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+                toast.innerHTML = `<span>${message}</span>`;
+
+                container.appendChild(toast);
+
+                setTimeout(() => {
+                    toast.style.opacity = "0";
+                    toast.style.transform = "translateY(-8px)";
+                    setTimeout(() => toast.remove(), 300);
+                }, 2800);
+            } catch (err) {
+                console.error("Toast hatası:", err);
+            }
+        }
+
+        // --- Konfeti Efekti ---
+        function triggerConfetti() {
+            const layer = document.getElementById("confetti-layer");
+            if (!layer) return;
+
+            const colors = ["#34d399", "#6366f1", "#fbbf24", "#38bdf8", "#f472b6"];
+            for (let i = 0; i < 36; i++) {
+                const piece = document.createElement("div");
+                piece.className = "confetti-piece";
+                piece.style.left = Math.random() * 100 + "vw";
+                piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                piece.style.animationDuration = (1.6 + Math.random() * 1.2) + "s";
+                piece.style.animationDelay = (Math.random() * 0.25) + "s";
+                layer.appendChild(piece);
+
+                setTimeout(() => piece.remove(), 3000);
+            }
+        }
+
+        // --- Süre Formatlama (MM:SS) ---
+        function formatTime(sec) {
+            const mins = Math.floor(sec / 60);
+            const secs = sec % 60;
+            return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        }
+
+        // --- Ekran ve Halka Güncelleme ---
+        function updateTimerDisplay() {
+            const displayEl = document.getElementById("timer-display");
+            const ringEl = document.getElementById("progress-ring");
+
+            if (displayEl) {
+                displayEl.textContent = formatTime(remainingSeconds);
+            }
+
+            if (ringEl && totalSeconds > 0) {
+                const progress = remainingSeconds / totalSeconds;
+                const offset = RING_CIRCUMFERENCE * (1 - progress);
+                ringEl.style.strokeDashoffset = offset;
+            }
+        }
+
+        // --- Zamanlayıcı Kontrolleri ---
+        function startTimer() {
+            if (isRunning) return;
+
+            if (remainingSeconds <= 0) {
+                remainingSeconds = totalSeconds;
+            }
+
+            isRunning = true;
+            updateStatusBadge("Odak Oturumu Devam Ediyor", true);
+
+            timerInterval = setInterval(() => {
+                if (remainingSeconds > 0) {
+                    remainingSeconds--;
+                    updateTimerDisplay();
+                } else {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                    isRunning = false;
+                    updateStatusBadge("Süre Tamamlandı!", false);
+                    showToast("Harika! Odak süresi tamamlandı, adımı işaretleyebilirsin.", "success");
+                    triggerConfetti();
+                }
+            }, 1000);
+        }
+
+        function pauseTimer() {
+            if (!isRunning) return;
+            clearInterval(timerInterval);
+            timerInterval = null;
+            isRunning = false;
+            updateStatusBadge("Duraklatıldı", false);
+            showToast("Sayaç duraklatıldı.", "info");
+        }
+
+        function resetTimer(seconds = 900) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            isRunning = false;
+            totalSeconds = seconds;
+            remainingSeconds = seconds;
+            updateTimerDisplay();
+            updateStatusBadge("Odak Oturumuna Hazır", false);
+        }
+
+        function setDemoTimer() {
+            resetTimer(15);
+            const sublabel = document.getElementById("timer-sublabel");
+            if (sublabel) sublabel.textContent = "demo süresi";
+            showToast("15 saniyelik hızlı demo modu ayarlandı. Başlat'a basabilirsin!", "info");
+        }
+
+        function updateStatusBadge(text, active) {
+            const statusText = document.getElementById("timer-status-text");
+            const statusDot = document.getElementById("status-dot");
+            if (statusText) statusText.textContent = text;
+            if (statusDot) {
+                statusDot.className = active
+                    ? "w-2 h-2 rounded-full bg-amber-400 animate-ping"
+                    : "w-2 h-2 rounded-full bg-emerald-400";
+            }
+        }
+
+        // --- Görev ve Mikro Adım İşlemleri ---
+        function applyStep() {
+            const mainInput = document.getElementById("main-task-input");
+            const microInput = document.getElementById("micro-step-input");
+            const activeMain = document.getElementById("active-main-task");
+            const activeMicro = document.getElementById("active-micro-step");
+
+            const mainVal = mainInput ? mainInput.value.trim() : "";
+            const microVal = microInput ? microInput.value.trim() : "";
+
+            if (!microVal) {
+                showToast("Lütfen önce yapılacak küçük bir mikro adım yaz.", "warning");
+                return;
+            }
+
+            if (activeMain) activeMain.textContent = mainVal || "Genel Hedef";
+            if (activeMicro) activeMicro.textContent = `“${microVal}”`;
+
+            const sublabel = document.getElementById("timer-sublabel");
+            if (sublabel) sublabel.textContent = "kalan süre";
+
+            resetTimer(900);
+            showToast("Aktif mikro adım güncellendi!", "success");
+        }
+
+        function loadSample(index) {
+            const sample = sampleTasks[index];
+            if (!sample) return;
+
+            const mainInput = document.getElementById("main-task-input");
+            const microInput = document.getElementById("micro-step-input");
+
+            if (mainInput) mainInput.value = sample.main;
+            if (microInput) microInput.value = sample.micro;
+
+            applyStep();
+        }
+
+        function completeCurrentStep() {
+            const activeMainEl = document.getElementById("active-main-task");
+            const activeMicroEl = document.getElementById("active-micro-step");
+
+            const mainText = activeMainEl ? activeMainEl.textContent.trim() : "Genel Hedef";
+            const rawMicro = activeMicroEl ? activeMicroEl.textContent.replace(/^[“"]|[”"]$/g, "").trim() : "";
+
+            if (!rawMicro) return;
+
+            const now = new Date();
+            const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+            completedSteps.unshift({
+                id: Date.now(),
+                micro: rawMicro,
+                main: mainText,
+                duration: totalSeconds === 15 ? "15 sn (Demo)" : "15 dk",
+                time: timeStr
+            });
+
+            renderCompletedList();
+            triggerConfetti();
+            resetTimer(900);
+            showToast("Tebrikler! Mikro adım tamamlandı olarak işaretlendi.", "success");
+        }
+
+        function clearCompleted() {
+            completedSteps = [];
+            renderCompletedList();
+            showToast("Tamamlananlar listesi temizlendi.", "info");
+        }
+
+        function renderCompletedList() {
+            const listEl = document.getElementById("completed-list");
+            const countEl = document.getElementById("completed-count");
+            const streakEl = document.getElementById("streak-badge");
+
+            if (countEl) countEl.textContent = completedSteps.length;
+            if (streakEl) streakEl.textContent = `+${completedSteps.length * 15} dk`;
+
+            if (!listEl) return;
+
+            if (completedSteps.length === 0) {
+                listEl.innerHTML = `
+                    <li class="text-center py-6 text-sm text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                        Henüz tamamlanan adım yok. İlk adımını başlatıp tamamla!
+                    </li>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = completedSteps.map(item => `
+                <li class="flex items-start sm:items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50/90 border border-slate-100 hover:border-emerald-200 transition">
+                    <div class="flex items-start gap-3 min-w-0">
+                        <div class="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" class="w-3.5 h-3.5 shrink-0">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-slate-800 break-words">${item.micro}</p>
+                            <p class="text-xs text-slate-500 mt-0.5 truncate">Hedef: ${item.main}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800">${item.duration}</span>
+                        <span class="text-xs text-slate-400 hidden sm:inline">${item.time}</span>
+                    </div>
+                </li>
+            `).join("");
+        }
+
+        // --- Sayfa Yüklendiğinde Başlat ---
+        window.onload = function () {
+            updateTimerDisplay();
+            renderCompletedList();
+        };
+    </script>
+</body>
+</html>
